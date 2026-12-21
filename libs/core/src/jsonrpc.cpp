@@ -193,11 +193,16 @@ std::string_view raw_params_of(std::string_view body, size_t obj)
 }
 } // namespace
 
-UniValue Server::call(const UniValue& req, const std::function<std::string_view()>& raw_params_of_req)
+UniValue Server::call(const UniValue& req, const std::function<std::string_view()>& raw_params_of_req, bool authenticated)
 {
     UniValue id = req["id"];
     if (!req.isObject() || !req["method"].isStr()) {
         auto e = error_obj(-32600, "Invalid request");
+        return response(id, nullptr, &e);
+    }
+    if (!authenticated && options.bearer_token &&
+        std::find(options.guarded.begin(), options.guarded.end(), req["method"].get_str()) != options.guarded.end()) {
+        auto e = error_obj(-32001, options.unauthorized_message);
         return response(id, nullptr, &e);
     }
     auto it = methods_.find(req["method"].get_str());
@@ -249,7 +254,7 @@ UniValue Server::call(const UniValue& req, const std::function<std::string_view(
     }
 }
 
-std::string Server::handle(const std::string& body)
+std::string Server::handle(const std::string& body, bool authenticated)
 {
     UniValue req;
     if (!req.read(body)) {
@@ -290,17 +295,20 @@ std::string Server::handle(const std::string& body)
         for (auto& r : req.getValues()) {
             bool notification = r.isObject() && !r.exists("id");
             const size_t k = n++;
-            UniValue resp = call(r, [&] { return element_params(k); });
+            UniValue resp = call(r, [&] { return element_params(k); }, authenticated);
             if (!notification) out.push_back(resp);
         }
         return out.empty() ? "" : out.write();
     }
     bool notification = req.isObject() && !req.exists("id");
-    UniValue resp = call(req, [&] {
-        RawJson top{body};
-        top.ws();
-        return raw_params_of(body, top.i);
-    });
+    UniValue resp = call(
+        req,
+        [&] {
+            RawJson top{body};
+            top.ws();
+            return raw_params_of(body, top.i);
+        },
+        authenticated);
     return notification ? "" : resp.write();
 }
 
@@ -460,13 +468,25 @@ std::string Server::http(const std::string& method, const std::map<std::string, 
         bool listed = std::find(options.allowed_origins.begin(), options.allowed_origins.end(), o) != options.allowed_origins.end();
         if (!any && !listed) return reply(403, "", "", "");
         cors = "Access-Control-Allow-Origin: " + (any ? std::string("*") : o) +
-               "\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\nVary: Origin\r\n";
+               "\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type, authorization\r\nVary: Origin\r\n";
     }
     if (method == "OPTIONS") return reply(cors.empty() ? 403 : 200, cors, "", "");
     if (method != "POST") return reply(405, cors, "", "");
     auto ct = headers.find("content-type");
     if (ct == headers.end() || lower(ct->second).rfind("application/json", 0) != 0) return reply(415, cors, "", "");
-    std::string out = handle(body);
+    bool authenticated = true;
+    if (options.bearer_token) {
+        authenticated = false;
+        if (auto it = headers.find("authorization"); it != headers.end() && it->second.rfind("Bearer ", 0) == 0) {
+            const std::string& got = it->second;
+            const std::string& want = *options.bearer_token;
+            size_t n = got.size() - 7;
+            unsigned diff = n != want.size();
+            for (size_t i = 0; i < want.size(); i++) diff |= unsigned(uint8_t(want[i]) ^ uint8_t(i < n ? got[7 + i] : 0));
+            authenticated = diff == 0;
+        }
+    }
+    std::string out = handle(body, authenticated);
     return reply(200, cors, out, "application/json; charset=utf-8");
 }
 
@@ -493,6 +513,11 @@ void Server::serve(intptr_t ci)
 
 UniValue call(const std::string& host, uint16_t port, const std::string& method, const UniValue& params, std::string& err)
 {
+    return call(host, port, method, params, err, "");
+}
+
+UniValue call(const std::string& host, uint16_t port, const std::string& method, const UniValue& params, std::string& err, const std::string& bearer)
+{
     addrinfo hints{}, *res = nullptr;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0) {
@@ -513,7 +538,7 @@ UniValue call(const std::string& host, uint16_t port, const std::string& method,
     req.pushKV("method", method);
     req.pushKV("params", params);
     std::string body = req.write();
-    send_all(c, "POST / HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
+    send_all(c, "POST / HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\n" + (bearer.empty() ? std::string() : "Authorization: Bearer " + bearer + "\r\n") + "Connection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
     std::string resp;
     char tmp[8192];
     for (;;) {

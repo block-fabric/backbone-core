@@ -57,6 +57,12 @@ struct Params {
 using Handler = std::function<UniValue(const Params&)>;
 
 struct Options {
+    /** Cookie bearer auth (truthcoin-dc v1 app/rpc_auth.rs): a request whose
+     *  `Authorization: Bearer <token>` matches is authenticated; a call to a method in
+     *  `guarded` without it gets error -32001 `unauthorized_message`. Others stay open. */
+    std::optional<std::string> bearer_token;
+    std::vector<std::string> guarded;
+    std::string unauthorized_message = "unauthorized";
     std::vector<std::string> allowed_origins; // exact Origin values, or "*"
     std::vector<std::string> allowed_hosts;   // extra Host header names
     bool allow_external = false;              // permit a non-loopback bind
@@ -70,8 +76,9 @@ public:
     void add(const std::string& method, std::vector<std::string> names, size_t required, Handler h);
     bool has(const std::string& method) const { return methods_.count(method) > 0; }
     std::vector<std::string> methods() const;
-    /** Process one HTTP body; returns the response body ("" for notifications only). */
-    std::string handle(const std::string& body);
+    /** Process one HTTP body; returns the response body ("" for notifications only).
+     *  authenticated: the request carried the bearer token (always true without one). */
+    std::string handle(const std::string& body, bool authenticated = true);
 
     bool listen(const std::string& ip, uint16_t port, std::string& err);
     void stop();
@@ -85,7 +92,7 @@ private:
     };
     std::map<std::string, Method> methods_;
     /** raw_params: the request's raw params text, asked for only when a parameter error needs its position. */
-    UniValue call(const UniValue& req, const std::function<std::string_view()>& raw_params = {});
+    UniValue call(const UniValue& req, const std::function<std::string_view()>& raw_params = {}, bool authenticated = true);
     std::atomic<bool> running_{false};
     intptr_t fd_ = -1;
     std::thread thr_;
@@ -99,5 +106,7 @@ public:
 
 /** Minimal blocking JSON-RPC client (for <chain>-cli and tests). */
 UniValue call(const std::string& host, uint16_t port, const std::string& method, const UniValue& params, std::string& err);
+/** The same with `Authorization: Bearer <token>` (empty token: none). */
+UniValue call(const std::string& host, uint16_t port, const std::string& method, const UniValue& params, std::string& err, const std::string& bearer);
 
 } // namespace bt::jsonrpc

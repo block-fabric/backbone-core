@@ -312,3 +312,34 @@ TEST(hd_v0_19_master_context)
     CHECK(bt::hd::sidechain_key(seed, "Truthcoin seed", 0, 13, 1).verifying_key() !=
           bt::hd::sidechain_key(seed, "Truthcoin seed", 1, 13, 1).verifying_key());
 }
+
+// Cookie bearer auth (truthcoin-dc v1 app/rpc_auth.rs): guarded methods need the token,
+// others stay open; a wrong or missing token gets -32001.
+#include <bt/jsonrpc.h>
+TEST(rpc_bearer_cookie_guard)
+{
+    bt::jsonrpc::Server s;
+    s.options.bearer_token = std::string("abc123");
+    s.options.guarded = {"secret"};
+    s.options.unauthorized_message = "unauthorized: send Authorization: Bearer <token from /d/.cookie>";
+    s.add("open", {}, 0, [](const bt::jsonrpc::Params&) { return UniValue(1); });
+    s.add("secret", {}, 0, [](const bt::jsonrpc::Params&) { return UniValue(2); });
+    auto req = [&](const std::string& m, std::optional<std::string> auth) {
+        std::map<std::string, std::string> h{{"host", "127.0.0.1:6013"}, {"content-type", "application/json"}};
+        if (auth) h["authorization"] = *auth;
+        auto r = s.http("POST", h, R"({"jsonrpc":"2.0","id":1,"method":")" + m + "\"}");
+        return r.substr(r.find("\r\n\r\n") + 4);
+    };
+    CHECK_EQ(req("open", std::nullopt), std::string(R"({"jsonrpc":"2.0","id":1,"result":1})"));
+    CHECK_EQ(req("secret", std::string("Bearer abc123")), std::string(R"({"jsonrpc":"2.0","id":1,"result":2})"));
+    auto denied = std::string(R"({"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"unauthorized: send Authorization: Bearer <token from /d/.cookie>"}})");
+    CHECK_EQ(req("secret", std::nullopt), denied);
+    CHECK_EQ(req("secret", std::string("Bearer abc12")), denied);
+    CHECK_EQ(req("secret", std::string("Bearer abc1234")), denied);
+    CHECK_EQ(req("secret", std::string("Basic abc123")), denied);
+    // batches: each guarded element refused on its own
+    auto r = s.http("POST", {{"host", "localhost"}, {"content-type", "application/json"}},
+                    R"([{"jsonrpc":"2.0","id":1,"method":"open"},{"jsonrpc":"2.0","id":2,"method":"secret"}])");
+    CHECK(r.find(R"("id":1,"result":1)") != std::string::npos);
+    CHECK(r.find(R"("id":2,"error":{"code":-32001)") != std::string::npos);
+}
