@@ -77,18 +77,25 @@ class Procs:
 
 
 class JsonRpc:
-    """A JSON-RPC client: Bitcoin Core's (user/password, 1.0) or LayerTwo's (no auth, 2.0)."""
+    """A JSON-RPC client: Bitcoin Core's (user/password, 1.0) or LayerTwo's (no auth, 2.0; truthcoin-dc v1: the bearer
+    token of a cookie file, read at each call since the node writes a new one when it starts)."""
 
-    def __init__(self, port, user=None, password=None, version="1.0", path="/"):
+    def __init__(self, port, user=None, password=None, version="1.0", path="/", cookie=None):
         self.url = f"http://127.0.0.1:{port}{path}"
         self.auth = base64.b64encode(f"{user}:{password}".encode()).decode() if user else None
         self.version = version
+        self.cookie = cookie
 
     def raw(self, method, params=None, timeout=120):
         body = json.dumps({"jsonrpc": self.version, "id": 1, "method": method, "params": params if params is not None else []}).encode()
         headers = {"Content-Type": "application/json"}
         if self.auth:
             headers["Authorization"] = "Basic " + self.auth
+        elif self.cookie is not None:
+            try:
+                headers["Authorization"] = "Bearer " + self.cookie.read_text().strip()
+            except OSError:
+                pass
         req = urllib.request.Request(self.url, body, headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:

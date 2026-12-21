@@ -76,6 +76,8 @@ class Chain:
     # More arguments of node B only (zSide: its app layer, to send a memo back); more of window.__E2E from node B.
     peer_args: Callable[["Run"], list] | None = None
     e2e_extra: Callable[[JsonRpc], dict] | None = None
+    # The node's RPC bearer token file in its data folder (truthcoin-dc v1: ".cookie"); none: no auth.
+    cookie: str | None = None
 
 
 @dataclass
@@ -118,7 +120,7 @@ def main(chain: Chain, argv=None):
         peer_args = chain.peer_args(Run(None, None, main_chain, base, P)) if chain.peer_args else []
         procs.spawn(f"{chain.stem}B", [node, "--network", "regtest", chain.datadir_flag, base / "B", chain.url_flag, grpc_url] + chain.addresses(P + 25, P + 26) +
                     ["--bt-no-seeds", "--add-peer", f"127.0.0.1:{P + 21}", "--log-level", "INFO"] + chain.node_args + peer_args)
-        b = JsonRpc(P + 25, version="2.0")
+        b = JsonRpc(P + 25, version="2.0", cookie=base / "B" / chain.cookie if chain.cookie else None)
         wait_for(lambda: b.getblockcount() is not None, "node B", 60)
         peer_address = chain.peer_setup(b)
 
@@ -142,7 +144,7 @@ def main(chain: Chain, argv=None):
                    "--webuiconfig", base / f"{chain.stem}-app.json", "--webuitestscript", script, "--webuitestshots", args.shots.resolve()]
         log_path = base / "logs" / f"{chain.stem}-app.log"
         app = procs.spawn(f"{chain.stem}-app", app_cmd, env=env)
-        a = JsonRpc(P + 20, version="2.0")
+        a = JsonRpc(P + 20, version="2.0", cookie=base / "A" / chain.cookie if chain.cookie else None)
         wait_for(lambda: a.getblockcount() is not None, "node A (run by the app)", 120)
         run = Run(a, b, main_chain, base, P)
 
