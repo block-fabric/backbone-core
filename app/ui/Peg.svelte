@@ -18,7 +18,7 @@
   import AddressField from './AddressField.svelte';
   import SetupWallet from './SetupWallet.svelte';
   import { confirmed, dropin, sats, satsNumber, type PegInfo, type Withdrawal } from './api';
-  import { DEPOSIT_NOTE, SPEND } from './spend';
+  import { DEPOSIT_NOTE, FEE_RATES, feeAbout, SPEND } from './spend';
   import { linkState, linkText } from './link';
   import { drop, follow, refresh } from './store.svelte';
 
@@ -82,7 +82,10 @@
   let wValid = $state(false);
   let wAmount: bigint | null = $state(null);
   let wMainFee: bigint | null = $state(BigInt(DROPIN.defaultMainFee));
-  let wFee: bigint | null = $state(BigInt(DROPIN.defaultFee));
+  let wFeeSats: bigint | null = $state(BigInt(DROPIN.defaultFee));
+  let wRate = $state<number>(FEE_RATES?.[0] ?? 1);
+  /** The fee on this chain: as set, or about what the rate comes to (spend.ts FEE_RATES). */
+  const wFee = $derived(FEE_RATES ? feeAbout(wRate) : wFeeSats);
   let wBusy = $state(false);
   let wError = $state('');
   const available = $derived(sats(drop.overview?.wallet.available));
@@ -93,7 +96,7 @@
     wBusy = true;
     wError = '';
     try {
-      await confirmed<string>(SPEND.withdraw, [wTo.trim(), satsNumber(wAmount), satsNumber(wFee), satsNumber(wMainFee)]);
+      await confirmed<string>(SPEND.withdraw, [wTo.trim(), satsNumber(wAmount), FEE_RATES ? wRate : satsNumber(wFee), satsNumber(wMainFee)]);
       toast('success', t('Withdrawal asked'), t('It joins the next withdrawal bundle; eCash pays it once the bundle is accepted.'));
       wAmount = null;
       wTo = '';
@@ -200,7 +203,15 @@
           <AddressField id="w-to" label={t('To an eCash address')} side="mainchain" bind:value={wTo} bind:valid={wValid} />
           <AmountInput id="w-amount" label={t('Amount')} bind:value={wAmount} required max={available} />
           <AmountInput id="w-mainfee" label={t('Fee on eCash')} bind:value={wMainFee} required title={t('What the withdrawal pays to eCash’s miners in the bundle.')} />
-          <AmountInput id="w-fee" label={t('Fee on %1', CHAIN.name)} bind:value={wFee} required />
+          {#if FEE_RATES}
+            <label class="field">
+              <span>{t('Fee on %1', CHAIN.name)}</span>
+              <select id="w-fee-rate" bind:value={wRate}>{#each FEE_RATES as r (r)}<option value={r}>{t('%1 sat/byte', r)}</option>{/each}</select>
+              <span class="muted small">{t('About')} <Amount sats={wFee ?? 0n} /></span>
+            </label>
+          {:else}
+            <AmountInput id="w-fee" label={t('Fee on %1', CHAIN.name)} bind:value={wFeeSats} required />
+          {/if}
           <div class="summary"><span>{t('Leaves your balance')}</span><strong><Amount sats={wTotal} /></strong></div>
           <span class="muted small">{t('Available')}: <Amount sats={available} /></span>
           {#if wError}<p class="error"><Icon name="alert" size={14} /> {wError}</p>{/if}

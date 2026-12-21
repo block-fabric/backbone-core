@@ -9,6 +9,9 @@
 //          balances), its values data (SafeText), the labels in English.
 //   balanceTitle: the title of Home's balance card (zSide: the transparent balance, beside its shielded one).
 //   depositNote: a word under the deposit address of Drivechains (zSide: why it is the bare address), in English.
+//   feeRates: the chain's spends take a fee rate (sat/byte) where the others take a fee in satoshis (Hivemind, truthcoin-dc
+//          v1): the rates offered, the first the default; Send and the withdrawal pass the rate, show the fee as an
+//          estimate (feeBytes of a typical payment at the rate) and leave the exact fee to the trusted dialog.
 import type { IconName } from '../../components/Icon.svelte';
 import { DROPIN } from '../dropin.config';
 import type { HistoryRow } from './api';
@@ -40,6 +43,8 @@ const config = DROPIN as {
   rowFacts?: (row: HistoryRow) => RowFact[];
   balanceTitle?: string;
   depositNote?: string;
+  feeRates?: readonly number[];
+  feeBytes?: number;
 };
 
 export const SPEND: SpendMethods = { transfer: 'create_transfer', deposit: 'create_deposit', withdraw: 'create_withdrawal', ...(config.spend ?? {}) };
@@ -51,3 +56,9 @@ export const rowFacts = (row: HistoryRow): RowFact[] => config.rowFacts?.(row) ?
 export const BALANCE_TITLE: string = config.balanceTitle ?? 'Balance';
 
 export const DEPOSIT_NOTE: string = config.depositNote ?? '';
+
+/** The fee rates the chain's spends take (sat/byte), or null: a fee in satoshis. */
+export const FEE_RATES: readonly number[] | null = config.feeRates?.length ? config.feeRates : null;
+
+/** About what a payment's fee comes to at a rate (satoshis). */
+export const feeAbout = (rate: number): bigint => BigInt(Math.max(1, Math.round(rate)) * (config.feeBytes ?? 500));

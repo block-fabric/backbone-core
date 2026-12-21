@@ -18,7 +18,9 @@ export interface LinkInfo {
 }
 
 export interface Overview {
-  wallet: { hasSeed: boolean; available: number; withdrawing: number; pendingIn: number; pendingOut: number };
+  /** immature: coins the wallet holds that cannot be spent yet (block rewards and deposits before their maturity), not
+   *  counted in available; a chain that has none leaves it out. */
+  wallet: { hasSeed: boolean; available: number; immature?: number; withdrawing: number; pendingIn: number; pendingOut: number };
   chain: { height: number; tip: string; peers: number; wealth: number; slot: number; network: string };
   mainchain: LinkInfo;
 }

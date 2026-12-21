@@ -6,7 +6,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setTransport, type BridgeRequest } from '../../lib/bridge';
-import { SPEND } from './spend';
+import { FEE_RATES, SPEND } from './spend';
+import { DROPIN } from '../dropin.config';
+
+/** The fee a spend passes: the chain's default in satoshis, or its first fee rate (spend.ts FEE_RATES). */
+const FEE = FEE_RATES ? FEE_RATES[0] : DROPIN.defaultFee;
 
 const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'manifest.json'), 'utf8')) as { reads: string[]; confirmed: string[]; host: string[] };
 /** What the app answers itself (bt/desktop app.cpp) or the template's kit asks of every host. */
@@ -81,7 +85,7 @@ describe('the drop-in pages', () => {
     await waitFor(() => expect(hostCalls('rpc.confirmed').length).toBe(1));
     const params = hostCalls('rpc.confirmed')[0].params as { method: string; params: unknown[] };
     expect(params.method).toBe(SPEND.transfer);
-    expect(params.params).toEqual(['4XrMw8bmnhchFspSyP4XRUuB5vaR', 50_000_000, 1000]);
+    expect(params.params).toEqual(['4XrMw8bmnhchFspSyP4XRUuB5vaR', 50_000_000, FEE]);
   });
 
   it('the backup phrase: made by the node under an id, its words never reach the page', async () => {
@@ -115,7 +119,7 @@ describe('the drop-in pages', () => {
     await waitFor(() => expect(hostCalls('rpc.confirmed').length).toBe(1));
     const p = hostCalls('rpc.confirmed')[0].params as { method: string; params: unknown[] };
     expect(p.method).toBe(SPEND.withdraw);
-    expect(p.params).toEqual(['bcrt1qexample', 100_000_000, 1000, 1000]);
+    expect(p.params).toEqual(['bcrt1qexample', 100_000_000, FEE, DROPIN.defaultMainFee]);
   });
 
   it('call nothing of the node outside the manifest (the least the app’s user is given)', async () => {

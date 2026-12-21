@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Send: one payment on this chain, from the wallet's available coins, with the fee the user sets (these chains take a
-  // fee in satoshis, not a rate). Asked in the app's trusted dialog (create_transfer or the chain's name, spend.ts; rpc.confirmed), never sent from here.
+  // Send: one payment on this chain, from the wallet's available coins, with the fee the user sets (in satoshis; or a
+  // rate in sat/byte on a chain whose spends take one, spend.ts FEE_RATES, its fee then an estimate here). Asked in the app's trusted dialog (create_transfer or the chain's name, spend.ts; rpc.confirmed), never sent from here.
   import Amount from '../../components/Amount.svelte';
   import AmountInput from '../../components/AmountInput.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -13,7 +13,7 @@
   import AddressField from './AddressField.svelte';
   import SetupWallet from './SetupWallet.svelte';
   import { confirmed, sats, satsNumber } from './api';
-  import { SPEND } from './spend';
+  import { FEE_RATES, feeAbout, SPEND } from './spend';
   import { drop, follow, refresh } from './store.svelte';
 
   $effect(() => follow());
@@ -21,7 +21,10 @@
   let to = $state('');
   let toValid = $state(false);
   let amount = $state<bigint | null>(null);
-  let fee = $state<bigint | null>(BigInt(DROPIN.defaultFee));
+  let feeSats = $state<bigint | null>(BigInt(DROPIN.defaultFee));
+  let rate = $state<number>(FEE_RATES?.[0] ?? 1);
+  /** The fee: as set, or about what the rate comes to. */
+  const fee = $derived(FEE_RATES ? feeAbout(rate) : feeSats);
   let busy = $state(false);
   let error = $state('');
   let formKey = $state(0);
@@ -43,7 +46,7 @@
     busy = true;
     error = '';
     try {
-      const txid = await confirmed<string>(SPEND.transfer, [to.trim(), satsNumber(amount), satsNumber(fee)]);
+      const txid = await confirmed<string>(SPEND.transfer, [to.trim(), satsNumber(amount), FEE_RATES ? rate : satsNumber(fee)]);
       last = { txid, amount, to: to.trim() };
       toast('success', t('Sent'), t('The payment confirms with the next block of %1.', CHAIN.name));
       to = '';
@@ -81,9 +84,19 @@
             <span class="muted">{t('Available')}: <Amount sats={available} /></span>
             <button type="button" class="btn ghost small" onclick={useAll} disabled={available === 0n}>{t('Use all')}</button>
           </div>
-          <AmountInput id="send-fee" label={t('Fee')} bind:value={fee} required title={t('Paid to whoever makes the block that takes this payment.')} />
+          {#if FEE_RATES}
+            <label class="field">
+              <span>{t('Fee')}</span>
+              <select id="send-fee-rate" bind:value={rate} title={t('Paid to whoever makes the block that takes this payment.')}>
+                {#each FEE_RATES as r (r)}<option value={r}>{t('%1 sat/byte', r)}</option>{/each}
+              </select>
+              <span class="hint">{t('About')} <Amount sats={fee ?? 0n} />; {t('the exact fee is shown before it goes.')}</span>
+            </label>
+          {:else}
+            <AmountInput id="send-fee" label={t('Fee')} bind:value={feeSats} required title={t('Paid to whoever makes the block that takes this payment.')} />
+          {/if}
           <div class="summary">
-            <span>{t('Total')}</span>
+            <span>{FEE_RATES ? t('Total (about)') : t('Total')}</span>
             <strong><Amount sats={total} /></strong>
           </div>
           {#if tooMuch}<p class="warn"><Icon name="alert" size={14} /> {t('More than the wallet has available.')}</p>{/if}

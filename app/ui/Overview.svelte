@@ -33,6 +33,13 @@
         <span class="value"><Amount sats={sats(w?.pendingIn)} /></span>
         <span class="hint">{t('In payments waiting for the next block.')}</span>
       </section>
+      {#if w?.immature}
+        <section class="panel bal immature" id="balance-immature">
+          <span class="label">{t('Not mature yet')}</span>
+          <span class="value"><Amount sats={sats(w.immature)} /></span>
+          <span class="hint">{t('Block rewards and deposits are spendable once mature (50 blocks); not counted as available until then.')}</span>
+        </section>
+      {/if}
       <section class="panel bal">
         <span class="label">{t('Being withdrawn')}</span>
         <span class="value"><Amount sats={sats(w?.withdrawing)} /></span>
@@ -50,6 +57,14 @@
 </div>
 
 <style>
+  .bal.immature {
+    border-color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+  }
+  .bal.immature .label,
+  .bal.immature .value {
+    color: var(--warning);
+  }
   .drop-overview {
     display: flex;
     flex-direction: column;

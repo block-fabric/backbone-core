@@ -53,6 +53,7 @@
         <div class="big"><Amount sats={sats(w.available)} /></div>
         <dl class="facts">
           {#if w.pendingIn}<dt>{t('Incoming')}</dt><dd><Amount sats={sats(w.pendingIn)} /></dd>{/if}
+          {#if w.immature}<dt class="immature">{t('Not mature yet')}</dt><dd class="immature"><Amount sats={sats(w.immature)} /></dd>{/if}
           {#if w.withdrawing}<dt>{t('Being withdrawn')}</dt><dd><Amount sats={sats(w.withdrawing)} /></dd>{/if}
           {#if w.pendingOut}<dt>{t('Leaving')}</dt><dd><Amount sats={sats(w.pendingOut)} /></dd>{/if}
         </dl>
@@ -108,6 +109,10 @@
 </div>
 
 <style>
+  .immature {
+    color: var(--warning);
+    font-weight: 600;
+  }
   .drop-home {
     display: flex;
     flex-direction: column;
