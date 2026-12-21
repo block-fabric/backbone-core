@@ -233,12 +233,16 @@ static std::unique_ptr<Channel::Conn> open_conn(const Url& u, const std::string&
     if (u.tls) {
         c->ctx = SSL_CTX_new(TLS_client_method());
         SSL_CTX_set_min_proto_version(c->ctx, TLS1_2_VERSION);
-        bool loaded = false;
-        if (!ca.empty()) loaded = SSL_CTX_load_verify_locations(c->ctx, ca.c_str(), nullptr) == 1;
-        if (!loaded) {
-            SSL_CTX_set_default_verify_paths(c->ctx);
-            for (const char* f : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"})
-                if (SSL_CTX_load_verify_locations(c->ctx, f, nullptr) == 1) break;
+        // The system's roots, and an extra CA (--mainchain-grpc-ca-cert) as well as them, not in their place: thunder-rust
+        // and thunder-orchard v0.19 (79d1d02) trust the Mozilla roots plus that CA.
+        SSL_CTX_set_default_verify_paths(c->ctx);
+        for (const char* f : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"})
+            if (SSL_CTX_load_verify_locations(c->ctx, f, nullptr) == 1) break;
+        if (!ca.empty() && SSL_CTX_load_verify_locations(c->ctx, ca.c_str(), nullptr) != 1) {
+            err = "cannot read the CA certificate " + ca;
+            SSL_CTX_free(c->ctx);
+            c->ctx = nullptr;
+            return nullptr;
         }
         SSL_CTX_set_verify(c->ctx, SSL_VERIFY_PEER, nullptr);
         static const unsigned char alpn[] = {2, 'h', '2'};
