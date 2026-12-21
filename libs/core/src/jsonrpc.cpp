@@ -14,6 +14,18 @@
 #include <ws2tcpip.h>
 using sock_t = SOCKET;
 static void sclose(sock_t s) { closesocket(s); }
+// Winsock must be started before any socket call; the QUIC endpoint did it only when P2P started, so the CLI, the
+// RPC server under --bt-no-p2p and the first mainchain connection failed on Windows. Started once per object that
+// uses sockets, at load (WSAStartup is reference-counted).
+namespace {
+struct WsaInit {
+    WsaInit()
+    {
+        WSADATA d;
+        WSAStartup(MAKEWORD(2, 2), &d);
+    }
+} const wsa_init;
+} // namespace
 #else
 #include <arpa/inet.h>
 #include <netdb.h>

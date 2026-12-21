@@ -22,6 +22,18 @@ static constexpr sock_t BAD_SOCK = INVALID_SOCKET;
 static void sock_close(sock_t s) { closesocket(s); }
 #define POLLFD WSAPOLLFD
 #define poll_impl WSAPoll
+// Winsock must be started before any socket call; the QUIC endpoint did it only when P2P started, so the CLI, the
+// RPC server under --bt-no-p2p and the first mainchain connection failed on Windows. Started once per object that
+// uses sockets, at load (WSAStartup is reference-counted).
+namespace {
+struct WsaInit {
+    WsaInit()
+    {
+        WSADATA d;
+        WSAStartup(MAKEWORD(2, 2), &d);
+    }
+} const wsa_init;
+} // namespace
 #else
 #include <netdb.h>
 #include <netinet/in.h>
