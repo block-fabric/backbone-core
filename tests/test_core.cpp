@@ -296,3 +296,19 @@ TEST(hd_v0_19_blake3_derivation)
     CHECK(bt::hd::sidechain_signing_key(seed, 9, 1, bt::hd::Variant::V0_19).verifying_key() !=
           bt::hd::sidechain_signing_key(seed, 9, 1, bt::hd::Variant::V0_18_1).verifying_key());
 }
+
+// The V0_19 master context is a parameter (truthcoin-dc v1: "Truthcoin seed"); the default
+// stays Thunder's, and sidechain_key with purpose 0 and Thunder's context is sidechain_signing_key.
+TEST(hd_v0_19_master_context)
+{
+    bt::frost::init();
+    bt::ByteArray<64> seed;
+    for (int i = 0; i < 64; i++) seed[i] = uint8_t(i);
+    auto v = bt::hd::Variant::V0_19;
+    CHECK(bt::hd::Xpriv::master(seed, v).secret == bt::hd::Xpriv::master(seed, v, "Thunder seed").secret);
+    CHECK(bt::hd::Xpriv::master(seed, v, "Truthcoin seed").secret != bt::hd::Xpriv::master(seed, v).secret);
+    CHECK(bt::hd::sidechain_key(seed, bt::hd::THUNDER_SEED_CONTEXT, 0, 9, 1).verifying_key() ==
+          bt::hd::sidechain_signing_key(seed, 9, 1, v).verifying_key());
+    CHECK(bt::hd::sidechain_key(seed, "Truthcoin seed", 0, 13, 1).verifying_key() !=
+          bt::hd::sidechain_key(seed, "Truthcoin seed", 1, 13, 1).verifying_key());
+}

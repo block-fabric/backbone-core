@@ -43,10 +43,14 @@ enum class Variant {
     V0_19    // thunder-rust >= 0.19.0: BLAKE3 (master context "Thunder seed"), 512-bit reduction
 };
 
+/** BLAKE3 master key context of V0_19: Thunder's; truthcoin-dc v1 uses "Truthcoin seed". */
+constexpr const char* THUNDER_SEED_CONTEXT = "Thunder seed";
+
 struct Xpriv {
     frost::Scalar secret;
     ByteArray<32> chaincode;
-    static Xpriv master(const ByteArray<64>& seed, Variant v);
+    /** context: the BLAKE3 derive_key context of V0_19 (ignored by the HMAC variants). */
+    static Xpriv master(const ByteArray<64>& seed, Variant v, const char* context = THUNDER_SEED_CONTEXT);
     Xpriv derive_hardened(uint32_t index, Variant v) const;
     Xpriv derive_non_hardened(uint32_t index, Variant v) const;
     /** ChildIndex::from(u32): >= 2^31 hardened (index - 2^31), else non-hardened. */
@@ -55,5 +59,10 @@ struct Xpriv {
 
 /** Thunder-family signing key: m/43'/1899'/0'/<slot>'/0'/index */
 frost::SigningKey sidechain_signing_key(const ByteArray<64>& seed, uint8_t slot, uint32_t index, Variant v = Variant::V0_18_1);
+/** m/43'/1899'/<purpose>'/<slot>'/0'/index with a V0_19 master context of its own
+ *  (truthcoin-dc v1 wallet/keys.rs get_xpriv: purpose 0 tx signing, 1 encryption, 2
+ *  message signing; context "Truthcoin seed"). */
+frost::SigningKey sidechain_key(const ByteArray<64>& seed, const char* context, uint32_t purpose, uint8_t slot, uint32_t index,
+                                Variant v = Variant::V0_19);
 
 } // namespace bt::hd

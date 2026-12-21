@@ -173,11 +173,11 @@ static Xpriv finish(const Xpriv& parent, const ByteArray<64>& d, Variant v)
     return c;
 }
 
-Xpriv Xpriv::master(const ByteArray<64>& seed, Variant v)
+Xpriv Xpriv::master(const ByteArray<64>& seed, Variant v, const char* context)
 {
     frost::init();
     if (v == Variant::V0_19) {
-        Blake3 h = Blake3::derive_key("Thunder seed");
+        Blake3 h = Blake3::derive_key(context);
         h.update(seed.span());
         return from_xof(h);
     }
@@ -228,6 +228,14 @@ frost::SigningKey sidechain_signing_key(const ByteArray<64>& seed, uint8_t slot,
 {
     Xpriv x = Xpriv::master(seed, v);
     x = x.derive_hardened(43, v).derive_hardened(1899, v).derive_hardened(0, v).derive_hardened(slot, v).derive_hardened(0, v).derive(index, v);
+    if (x.secret.is_zero()) throw std::runtime_error("derived zero secret scalar");
+    return frost::SigningKey{x.secret};
+}
+
+frost::SigningKey sidechain_key(const ByteArray<64>& seed, const char* context, uint32_t purpose, uint8_t slot, uint32_t index, Variant v)
+{
+    Xpriv x = Xpriv::master(seed, v, context);
+    x = x.derive_hardened(43, v).derive_hardened(1899, v).derive_hardened(purpose, v).derive_hardened(slot, v).derive_hardened(0, v).derive(index, v);
     if (x.secret.is_zero()) throw std::runtime_error("derived zero secret scalar");
     return frost::SigningKey{x.secret};
 }
