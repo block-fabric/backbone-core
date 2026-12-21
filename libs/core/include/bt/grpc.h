@@ -36,7 +36,7 @@ struct Url {
 class Channel {
 public:
     /** url: http://host:port[/prefix] (h2c) or https://host:port[/prefix] (TLS, ALPN h2).
-     *  ca_file: PEM bundle for TLS (empty: system default locations). */
+     *  ca_file: PEM bundle for TLS, the only roots trusted when given (empty: the system's roots). */
     explicit Channel(const std::string& url, std::string ca_file = "");
     ~Channel();
     Channel(const Channel&) = delete;
